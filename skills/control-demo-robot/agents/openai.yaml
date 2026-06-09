@@ -1,0 +1,4 @@
+interface:
+  display_name: "Control Demo Robot"
+  short_description: "Control the ROS 2 demo robot safely"
+  default_prompt: "Control the simulated ROS 2 robot and report its final state."

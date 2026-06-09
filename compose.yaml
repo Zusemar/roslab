@@ -1,0 +1,13 @@
+services:
+  robot:
+    build:
+      context: .
+      dockerfile: docker/ros2/Dockerfile
+    container_name: openclaw-robot
+    environment:
+      ROS_DOMAIN_ID: "42"
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    restart: unless-stopped
+

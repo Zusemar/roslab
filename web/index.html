@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenClaw ROS 2 Demo Robot</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; background: #08111f; color: #e6edf7; }
+    main { max-width: 1050px; margin: 0 auto; padding: 24px; }
+    header { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
+    h1 { margin: 0; font-size: 28px; }
+    .muted { color: #91a4bd; margin-top: 6px; }
+    #connection { color: #ffb86b; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; margin-top: 20px; }
+    .card { background: #101d30; border: 1px solid #223550; border-radius: 14px; padding: 16px; }
+    canvas { display: block; width: 100%; aspect-ratio: 1; background: #07101d; border-radius: 10px; }
+    dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    dt { color: #91a4bd; font-size: 13px; }
+    dd { margin: 3px 0 0; font-size: 19px; font-variant-numeric: tabular-nums; }
+    button { border: 1px solid #365273; background: #172a43; color: #e6edf7; border-radius: 8px; padding: 10px; cursor: pointer; }
+    button:hover { background: #203957; }
+    .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .wide { grid-column: 1 / -1; }
+    code { color: #7ee787; }
+    @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>OpenClaw ROS 2 Demo Robot</h1>
+        <div class="muted">Траектория эмулированного дифференциального робота</div>
+      </div>
+      <strong id="connection">подключение...</strong>
+    </header>
+    <section class="layout">
+      <div class="card"><canvas id="map" width="720" height="720"></canvas></div>
+      <aside class="card">
+        <h2>Состояние</h2>
+        <dl>
+          <div><dt>X</dt><dd id="x">0.000 м</dd></div>
+          <div><dt>Y</dt><dd id="y">0.000 м</dd></div>
+          <div><dt>Курс</dt><dd id="yaw">0.0°</dd></div>
+          <div><dt>Батарея</dt><dd id="battery">100%</dd></div>
+          <div><dt>Движение</dt><dd id="motion">idle</dd></div>
+          <div><dt>Скорость</dt><dd id="speed">0.000 м/с</dd></div>
+        </dl>
+        <h2>Демо-кнопки</h2>
+        <div class="controls">
+          <button onclick="callService('/move_distance','demo_robot_interfaces/srv/MoveDistance',{distance_m:1})">Вперёд 1 м</button>
+          <button onclick="callService('/move_distance','demo_robot_interfaces/srv/MoveDistance',{distance_m:-1})">Назад 1 м</button>
+          <button onclick="callService('/rotate_angle','demo_robot_interfaces/srv/RotateAngle',{angle_deg:90})">Налево 90°</button>
+          <button onclick="callService('/rotate_angle','demo_robot_interfaces/srv/RotateAngle',{angle_deg:-90})">Направо 90°</button>
+          <button class="wide" onclick="callService('/stop','std_srvs/srv/Trigger',{})">Стоп</button>
+          <button class="wide" onclick="callService('/reset_pose','std_srvs/srv/Trigger',{})">Сбросить позицию</button>
+        </div>
+        <p class="muted">Rosbridge: <code>ws://localhost:9090</code></p>
+      </aside>
+    </section>
+  </main>
+  <script>
+    const canvas = document.getElementById("map");
+    const ctx = canvas.getContext("2d");
+    const path = [];
+    let pose = { x: 0, y: 0, yaw_deg: 0 };
+    let socket;
+    let requestId = 0;
+
+    function connect() {
+      socket = new WebSocket(`ws://${location.hostname}:9090`);
+      socket.onopen = () => {
+        const indicator = document.getElementById("connection");
+        indicator.textContent = "ROS 2 подключён";
+        indicator.style.color = "#7ee787";
+        socket.send(JSON.stringify({ op: "subscribe", topic: "/robot_status", type: "std_msgs/msg/String" }));
+      };
+      socket.onclose = () => {
+        const indicator = document.getElementById("connection");
+        indicator.textContent = "переподключение...";
+        indicator.style.color = "#ffb86b";
+        setTimeout(connect, 1500);
+      };
+      socket.onmessage = event => {
+        const packet = JSON.parse(event.data);
+        if (packet.op !== "publish" || packet.topic !== "/robot_status") return;
+        const state = JSON.parse(packet.msg.data);
+        pose = state;
+        path.push({ x: state.x, y: state.y });
+        if (path.length > 3000) path.shift();
+        document.getElementById("x").textContent = `${state.x.toFixed(3)} м`;
+        document.getElementById("y").textContent = `${state.y.toFixed(3)} м`;
+        document.getElementById("yaw").textContent = `${state.yaw_deg.toFixed(1)}°`;
+        document.getElementById("battery").textContent = `${state.battery_percent.toFixed(1)}%`;
+        document.getElementById("motion").textContent = state.motion;
+        document.getElementById("speed").textContent = `${state.linear_velocity.toFixed(3)} м/с`;
+        draw();
+      };
+    }
+
+    function callService(service, type, args) {
+      socket.send(JSON.stringify({ op: "call_service", id: `web_${++requestId}`, service, type, args }));
+    }
+
+    function worldToCanvas(point) {
+      const scale = 65;
+      return { x: canvas.width / 2 + point.x * scale, y: canvas.height / 2 - point.y * scale };
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "#172a43";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= canvas.width; i += 65) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+      }
+      const origin = worldToCanvas({ x: 0, y: 0 });
+      ctx.fillStyle = "#91a4bd";
+      ctx.fillRect(origin.x - 3, origin.y - 3, 6, 6);
+
+      if (path.length > 1) {
+        ctx.beginPath();
+        path.forEach((point, index) => {
+          const p = worldToCanvas(point);
+          if (index === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.strokeStyle = "#58a6ff";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      const robot = worldToCanvas(pose);
+      const angle = -pose.yaw_deg * Math.PI / 180;
+      ctx.save();
+      ctx.translate(robot.x, robot.y);
+      ctx.rotate(angle);
+      ctx.fillStyle = "#7ee787";
+      ctx.beginPath();
+      ctx.moveTo(20, 0);
+      ctx.lineTo(-14, -13);
+      ctx.lineTo(-14, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    draw();
+    connect();
+  </script>
+</body>
+</html>
+
