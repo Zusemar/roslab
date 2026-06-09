@@ -26,4 +26,4 @@ openclaw config set plugins.entries.rosclaw.config.safety.maxLinearVelocity 0.75
 openclaw config set plugins.entries.rosclaw.config.safety.maxAngularVelocity 2.0 --strict-json
 
 openclaw plugins doctor
-echo "ROSClaw installed and configured for ws://localhost:9090"
+echo "Alternative ROSClaw adapter installed for comparison only."

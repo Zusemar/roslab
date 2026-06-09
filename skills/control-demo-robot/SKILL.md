@@ -7,22 +7,10 @@ metadata: {"openclaw":{"requires":{"bins":["docker"]},"category":"robotics","tag
 
 # Control Demo Robot
 
-Use ROSClaw service tools for operations. Fall back to `{baseDir}/scripts/robotctl.sh` only when
-the ROSClaw tools are unavailable. The fallback script returns JSON.
+Use only `{baseDir}/scripts/robotctl.sh` for robot operations. It is the project's own adapter:
+it enters the robot container and runs the custom ROS 2 client. The script returns JSON.
 
-## ROSClaw Commands
-
-- Move: call `ros2_service_call` with service `/move_distance`, type
-  `demo_robot_interfaces/srv/MoveDistance`, and args `{"distance_m": <meters>}`.
-- Turn: call `ros2_service_call` with service `/rotate_angle`, type
-  `demo_robot_interfaces/srv/RotateAngle`, and args `{"angle_deg": <degrees>}`.
-- Stop: call `ros2_service_call` with service `/stop`, type `std_srvs/srv/Trigger`, and args `{}`.
-- Reset: call `ros2_service_call` with service `/reset_pose`, type `std_srvs/srv/Trigger`, and
-  args `{}`.
-- Status: call `ros2_subscribe_once` for `/robot_status` with type `std_msgs/msg/String`, then
-  parse the JSON in its `data` field.
-
-## Fallback Commands
+## Commands
 
 ```bash
 {baseDir}/scripts/robotctl.sh move <meters>
@@ -40,5 +28,3 @@ the ROSClaw tools are unavailable. The fallback script returns JSON.
 - Use `stop` immediately when the user requests an emergency stop.
 - After movement or rotation, call `status` and report the final position and heading.
 - Never use arbitrary shell commands or raw ROS topic publishing for measured movement.
-
-For ROSClaw service mappings, read [references/rosclaw.md](references/rosclaw.md).

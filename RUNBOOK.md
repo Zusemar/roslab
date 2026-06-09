@@ -12,8 +12,8 @@ ROS 2-инструмент, а разработанный эмулятор вы�
 Telegram или openclaw agent
   -> OpenClaw Gateway
   -> skill control-demo-robot
-  -> ROSClaw
-  -> rosbridge (ws://localhost:9090)
+  -> robotctl.sh
+  -> собственный ROS 2-клиент robotctl
   -> ROS 2-сервис
   -> узел /demo_robot
 ```
@@ -88,13 +88,6 @@ chmod +x scripts/*.sh skills/control-demo-robot/scripts/robotctl.sh
 openclaw skills info control-demo-robot
 ```
 
-Установить и настроить ROSClaw:
-
-```bash
-./scripts/install_rosclaw.sh
-openclaw plugins doctor
-```
-
 Настроить Telegram, подставив токен BotFather только в терминале:
 
 ```bash
@@ -117,13 +110,6 @@ cd /Users/alex/Documents/openclawSKILL
 
 ```bash
 openclaw gateway run
-```
-
-В логе Gateway должны появиться:
-
-```text
-RosClaw plugin loaded successfully
-ROS2 transport connected (mode: rosbridge)
 ```
 
 Открыть визуализацию:
@@ -223,6 +209,10 @@ Gazebo в проекте не используется. Gazebo является 
 Здесь физическая модель намеренно упрощена и реализована в узле `/demo_robot`, а собственная
 веб-страница используется как лёгкая 2D-визуализация ROS 2-состояния.
 
+Важно: rosbridge используется браузером, но не требуется основному пути управления OpenClaw.
+Skill запускает `robotctl.sh`, который входит в контейнер и вызывает ROS 2-сервисы через
+самостоятельно разработанный ROS 2-клиент.
+
 ## 8. Остановка и диагностика
 
 Остановить Gateway: нажать `Ctrl+C` в его терминале.
@@ -241,7 +231,6 @@ docker compose ps
 docker compose logs --tail=100
 openclaw models status
 openclaw skills info control-demo-robot
-openclaw plugins doctor
 openclaw channels status --probe
 ```
 

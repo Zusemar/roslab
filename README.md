@@ -12,13 +12,10 @@
 OpenClaw Gateway
         |
         +-- загружает skill control-demo-robot
-        |   Skill объясняет агенту допустимые команды и ROS 2-сервисы
-        |
-        +-- загружает plugin ROSClaw
-            Plugin добавляет tools ros2_service_call и ros2_subscribe_once
+            Skill разрешает только команды собственного адаптера robotctl.sh
         |
         v
-ROSClaw -> WebSocket ws://localhost:9090 -> rosbridge
+robotctl.sh -> docker exec -> собственный ROS 2-клиент robotctl
         |
         v
 ROS 2-сервисы /move_distance, /rotate_angle, /stop, /reset_pose
@@ -27,9 +24,21 @@ ROS 2-сервисы /move_distance, /rotate_angle, /stop, /reset_pose
 Самостоятельно разработанный эмулятор робота
 ```
 
-OpenClaw отвечает за получение сообщения, понимание естественного языка и выбор инструмента.
-Skill не двигает робота самостоятельно: он сообщает агенту правила управления. ROSClaw
-выполняет выбранный вызов ROS 2 через rosbridge.
+OpenClaw отвечает за получение сообщения, понимание естественного языка и выбор команды.
+Skill вызывает только самостоятельно разработанный адаптер `robotctl`, который выполняет
+выбранный вызов ROS 2 внутри контейнера.
+
+## Основной и альтернативный варианты
+
+Основной вариант работы не зависит от ROSClaw и rosbridge:
+
+```text
+OpenClaw -> control-demo-robot skill -> robotctl.sh -> ROS 2
+```
+
+Rosbridge используется только веб-интерфейсом для отображения состояния. ROSClaw вынесен в
+отдельный сравнительный эксперимент и не является fallback-механизмом. Инструкция сравнения
+находится в [ALTERNATIVE_ADAPTER_COMPARISON.md](ALTERNATIVE_ADAPTER_COMPARISON.md).
 
 ## Что входит в MVP
 
@@ -38,10 +47,11 @@ Skill не двигает робота самостоятельно: он соо
 - стандартные топики `/cmd_vel`, `/odom`, `/tf`, `/joint_states`, `/battery_state`;
 - браузерная визуализация траектории;
 - OpenClaw-скилл с ограниченным интерфейсом `robotctl`;
-- опциональное подключение стороннего ROSClaw через rosbridge.
+- отдельное сравнение собственного адаптера со сторонним универсальным вариантом.
 
 Границы собственной и сторонней разработки описаны в [COURSEWORK_SCOPE.md](COURSEWORK_SCOPE.md).
-Краткий обзор интеграционного проекта находится в [ROSCLAW_OVERVIEW.md](ROSCLAW_OVERVIEW.md).
+Сравнение адаптеров находится в
+[ALTERNATIVE_ADAPTER_COMPARISON.md](ALTERNATIVE_ADAPTER_COMPARISON.md).
 Подробный воспроизводимый запуск и команды доказательства работы ROS 2 находятся в
 [RUNBOOK.md](RUNBOOK.md). Материал для будущего оформления пояснительной записки находится в
 [COURSEWORK_NOTES.md](COURSEWORK_NOTES.md).
@@ -64,7 +74,7 @@ chmod +x scripts/*.sh skills/control-demo-robot/scripts/robotctl.sh
 Команда собирает и запускает Docker-контейнер:
 
 - визуализатор: `http://localhost:8080`;
-- rosbridge для ROSClaw: `ws://localhost:9090`.
+- rosbridge для браузерной визуализации: `ws://localhost:9090`.
 
 ### 2. Установить skill в OpenClaw
 
@@ -80,26 +90,10 @@ chmod +x scripts/*.sh skills/control-demo-robot/scripts/robotctl.sh
 openclaw skills info control-demo-robot
 ```
 
-### 3. Установить и настроить ROSClaw
+### 3. Настроить модель OpenClaw
 
-```bash
-./scripts/install_rosclaw.sh
-```
-
-Скрипт устанавливает сторонний plugin, разрешает его загрузку и настраивает подключение к
-`ws://localhost:9090`.
-
-Проверка:
-
-```bash
-openclaw plugins doctor
-```
-
-Допустимо предупреждение о legacy `before_agent_start`. Ошибок загрузки быть не должно.
-
-### 4. Настроить модель OpenClaw
-
-OpenClaw нужен доступ к LLM, чтобы понимать сообщения пользователя и выбирать ROS tools.
+OpenClaw нужен доступ к LLM, чтобы понимать сообщения пользователя и запускать разрешённые
+команды `robotctl`. Выбранная модель должна поддерживать tool use.
 
 ```bash
 openclaw models auth add
@@ -108,7 +102,7 @@ openclaw models status
 
 В интерактивном меню выберите доступного провайдера и модель. Этот шаг выполняется один раз.
 
-### 5. Настроить Telegram
+### 4. Настроить Telegram
 
 1. Откройте `@BotFather` в Telegram.
 2. Выполните `/newbot`.
@@ -142,13 +136,6 @@ cd /Users/alex/Documents/openclawSKILL
 
 ```bash
 openclaw gateway run
-```
-
-В логе Gateway должны появиться строки:
-
-```text
-RosClaw plugin loaded successfully
-ROS2 transport connected (mode: rosbridge)
 ```
 
 После этого откройте `http://localhost:8080` и отправляйте боту:
@@ -194,13 +181,12 @@ docker compose down
 docker compose ps
 docker compose logs --tail=100
 openclaw skills info control-demo-robot
-openclaw plugins doctor
 openclaw channels status --probe
 openclaw logs --follow
 ```
 
-Если визуализатор показывает `ROS 2 подключён`, rosbridge и эмулятор доступны. Если OpenClaw
-пишет `ROS2 transport connected`, ROSClaw успешно связан с роботом.
+Если визуализатор показывает `ROS 2 подключён`, rosbridge и эмулятор доступны. Управление
+OpenClaw при этом выполняется независимо от rosbridge через собственный `robotctl`.
 
 ### Telegram отвечает 404 Not Found
 
